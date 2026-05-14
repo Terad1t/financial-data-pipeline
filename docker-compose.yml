@@ -1,5 +1,3 @@
-version: '3.9'
-
 services:
 
   postgres:
@@ -39,6 +37,7 @@ services:
     volumes:
       - ./:/app
       - ./data:/app/data
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
