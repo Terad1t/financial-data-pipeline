@@ -242,4 +242,45 @@ Notas operacionais:
 - O `psql` do host funciona quando o Postgres do Docker está mapeado para a porta `5432` (conforme `docker-compose.yml`).
 - Se preferir que eu aplique as views automaticamente na inicialização do container Postgres, posso adicionar um mount ou copiar os arquivos para `/docker-entrypoint-initdb.d/`.
 
+## **Logging & Execução do ETL**
+
+- **Onde os logs ficam:** Os logs do ETL são escritos em stdout (visíveis com `docker compose logs -f etl`) e em arquivo rotativo em `logs/etl.log` dentro do container.
+- **Nível de logs:** Defina `LOG_LEVEL` no arquivo [.env](.env) (ex: `LOG_LEVEL=DEBUG` ou `LOG_LEVEL=INFO`). O valor padrão é `INFO`.
+
+- **Como rodar o ETL (recomendado via Docker):**
+
+```bash
+# build da imagem ETL (quando mudar código Python)
+docker compose build --no-cache etl
+
+# executar etapas isoladas
+docker compose run --rm etl python app/etl/extract_data.py
+docker compose run --rm etl python app/etl/transform_data.py
+docker compose run --rm etl python app/etl/load_data.py
+
+# ver logs em tempo real
+docker compose logs -f etl
+```
+
+- **Persistir logs localmente (opcional):** monte um volume para `logs/` no `docker-compose.yml`, por exemplo:
+
+```yaml
+   etl:
+      volumes:
+         - ./logs:/app/logs
+```
+
+- **Rodando localmente sem Docker:** ative o `.venv` e execute os scripts diretamente:
+
+```bash
+.venv\Scripts\activate  # Windows
+python app/etl/extract_data.py
+python app/etl/transform_data.py
+python app/etl/load_data.py
+```
+
+- **Observações:**
+   - Os scripts agora usam um `RotatingFileHandler` (arquivo `logs/etl.log`) e também imprimem em stdout — ideal para `docker logs`.
+   - Se preferir imports relativos (sem manipular `PYTHONPATH`), posso refatorar os `app/` imports para formas relativas.
+
 
