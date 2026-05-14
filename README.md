@@ -100,7 +100,7 @@ financial-data-pipeline/
 
 ## 📦 Dependências
 
-- **Python 3.11+** (recomendado via uv)
+- **Python 3.14** (recomendado via uv)
 - **PostgreSQL 16** (Docker ou local)
 - **Docker & Docker Compose** (para orquestração)
 
@@ -207,4 +207,39 @@ docker compose down -v
 - [ ] Configurar retry/backoff para ETL
 - [ ] Adicionar testes unitários
 - [ ] Documentação de arquitetura
+
+## 📈 Analytics — Queries e Views
+
+Adicionei a primeira leva de consultas analíticas e views SQL para uso direto no banco. Elas estão armazenadas em:
+
+- [sql/queries/daily_revenue_summary.sql](sql/queries/daily_revenue_summary.sql#L1)
+- [sql/queries/top_merchants_by_revenue.sql](sql/queries/top_merchants_by_revenue.sql#L1)
+- [sql/queries/fraud_analysis_by_transaction_type.sql](sql/queries/fraud_analysis_by_transaction_type.sql#L1)
+- [sql/views/v_transaction_enriched.sql](sql/views/v_transaction_enriched.sql#L1)
+- [sql/views/v_daily_kpis.sql](sql/views/v_daily_kpis.sql#L1)
+
+Como usar:
+
+- Para aplicar as views diretamente ao banco (usando cliente `psql` local):
+
+```bash
+# a partir da raiz do projeto
+psql -h localhost -U admin -d financial_db -f sql/views/v_transaction_enriched.sql
+psql -h localhost -U admin -d financial_db -f sql/views/v_daily_kpis.sql
+```
+
+- Para executar uma query e ver o resultado com `psql`:
+
+```bash
+psql -h localhost -U admin -d financial_db -c "\i sql/queries/daily_revenue_summary.sql"
+```
+
+- Pelo pgAdmin: conecte ao servidor `postgres` (host `localhost:5432`), abra o Query Tool e carregue qualquer arquivo `.sql` (menu File → Open) ou cole o conteúdo.
+
+Notas operacionais:
+
+- As consultas assumem o schema atual gerado por `sql/init.sql` e as tabelas `users`, `merchants`, `devices`, `transactions`.
+- O `psql` do host funciona quando o Postgres do Docker está mapeado para a porta `5432` (conforme `docker-compose.yml`).
+- Se preferir que eu aplique as views automaticamente na inicialização do container Postgres, posso adicionar um mount ou copiar os arquivos para `/docker-entrypoint-initdb.d/`.
+
 
