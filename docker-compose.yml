@@ -24,9 +24,15 @@ services:
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@admin.com
       PGADMIN_DEFAULT_PASSWORD: admin
+      PGPASS_FILE: /pgadmin4/pgpassfile
+      PGADMIN_REPLACE_SERVERS_ON_STARTUP: "True"
 
     ports:
       - "5050:80"
+
+    volumes:
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - ./pgadmin/pgpassfile:/pgadmin4/pgpassfile:ro
 
     depends_on:
       - postgres
