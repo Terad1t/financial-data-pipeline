@@ -23,4 +23,6 @@ RUN pip install --no-cache-dir \
 
 COPY . .
 
-CMD ["python", "app/generator/main.py"]
+RUN chmod +x /app/entrypoint.sh
+
+ENTRYPOINT ["/app/entrypoint.sh"]

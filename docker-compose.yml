@@ -35,9 +35,30 @@ services:
 
   etl:
     build: .
+    env_file: .env
+    volumes:
+      - ./:/app
+      - ./data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
+    # entrypoint will run ETL automatically on start
+
+  airflow:
+    image: apache/airflow:2.7.1
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
+      _PIP_ADDITIONAL_REQUIREMENTS: "apache-airflow-providers-docker"
+    volumes:
+      - ./app/etl/dags:/opt/airflow/dags
+      - ./:/opt/airflow/project
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+    command: bash -c "airflow db init && airflow users create -u admin -p admin -f Admin -l User -r Admin -e admin@admin.com || true && airflow webserver --port 8080 & airflow scheduler"
 
 volumes:
   postgres_data:
