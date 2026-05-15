@@ -15,65 +15,74 @@ Este projeto implementa uma pipeline de dados que:
 ```
 financial-data-pipeline/
 ├── app/
-│   ├── analytics/          # Queries e relatórios (WIP)
-│   ├── database/           # Configurações de banco de dados
 │   ├── etl/
-│   │   ├── load_data.py    # Carregamento de dados em SQL
-│   │   ├── load/           # Lógica de carregamento (WIP)
-│   │   └── transform/      # Transformações de dados (WIP)
+│   │   ├── dags/
+│   │   │   └── financial_etl_dag.py    # Orquestração Airflow
+│   │   ├── extract_data.py             # Geração e extração de CSVs
+│   │   ├── transform_data.py           # Transformações pandas
+│   │   ├── load_data.py                # Carga no PostgreSQL
+│   │   └── logging_config.py           # Configuração de logs
 │   └── generator/
-│       ├── main.py         # Orquestrador de geração
+│       ├── main.py                     # Orquestrador de geração
 │       ├── generate_users.py
 │       ├── generate_merchants.py
 │       ├── generate_devices.py
 │       └── generate_transactions.py
 ├── data/
-│   ├── raw/                # CSVs originais
-│   └── processed/          # Dados processados
+│   ├── raw/                            # CSVs originais
+│   └── processed/                      # Dados transformados
 ├── sql/
-│   ├── init.sql            # Schema e inicialização
-│   ├── queries/            # Queries reutilizáveis
-│   └── views/              # Views do banco
-├── docker-compose.yml      # Orquestração de containers
-├── Dockerfile              # Imagem do serviço ETL
-├── pyproject.toml          # Dependências do projeto (uv)
-└── .env                    # Variáveis de ambiente
+│   ├── init.sql                        # Schema e inicialização
+│   ├── queries/                        # Queries analíticas
+│   └── views/                          # Views do banco
+├── logs/                               # Logs de execução
+├── docker-compose.yml                  # Orquestração de containers
+├── Dockerfile                          # Imagem do serviço ETL
+├── pyproject.toml                      # Dependências do projeto (uv)
+└── .env                                # Variáveis de ambiente
 ```
 
 ## 🚀 Quick Start
 
-### Com Docker (Recomendado)
+### Com Airflow & Docker (Recomendado)
 
-1. **Inicie os serviços:**
+1. **Subir todos os serviços (Postgres, Airflow, pgAdmin):**
    ```bash
-   docker compose up -d postgres pgadmin
+   docker compose build etl
+   docker compose up -d
    ```
 
-2. **Aguarde o Postgres estar pronto (healthcheck):**
+2. **Acessar o Airflow:**
+   - URL: `http://localhost:8080`
+   - Usuário/Senha: `admin` / `admin`
+   - Clique em **financial_etl** e dispare manualmente (Trigger DAG)
+
+3. **Monitorar execução:**
    ```bash
-   docker compose logs postgres
+   docker compose logs -f
    ```
 
-3. **Extraia os CSVs brutos:**
+4. **Verificar dados no PostgreSQL:**
    ```bash
-   docker compose run --rm etl python app/etl/extract_data.py
+   docker compose exec postgres psql -U admin -d financial_db \
+     -c "SELECT 'users' as table, count(*) FROM users \
+          UNION ALL SELECT 'merchants', count(*) FROM merchants \
+          UNION ALL SELECT 'devices', count(*) FROM devices \
+          UNION ALL SELECT 'transactions', count(*) FROM transactions"
    ```
 
-4. **Transforme os dados:**
-   ```bash
-   docker compose run --rm etl python app/etl/transform_data.py
-   ```
-
-5. **Rode o ETL para carregar os dados transformados:**
-   ```bash
-   docker compose run --rm etl python app/etl/load_data.py
-   ```
-
-6. **Acesse pgAdmin:**
+5. **Acessar pgAdmin:**
    - URL: `http://localhost:5050`
-   - Email: `admin@admin.com`
-   - Senha: `admin`
-   - Selecione o servidor `postgres` já configurado
+   - Usuário/Senha: `admin@admin.com` / `admin`
+
+### Alternativa: Rodar ETL isoladamente (sem Airflow)
+
+```bash
+# Extrair → Transformar → Carregar
+docker compose run --rm etl python app/etl/extract_data.py
+docker compose run --rm etl python app/etl/transform_data.py
+docker compose run --rm etl python app/etl/load_data.py
+```
 
 ### Local (sem Docker)
 
@@ -153,13 +162,41 @@ O serviço ETL aguarda o Postgres estar **healthy** antes de iniciar.
 
 ## 🧪 Testes
 
+**Rodar testes com pytest:**
 ```bash
-# Testar conexão ao banco
-python test_connection.py
+# Todos os testes (requer PostgreSQL rodando)
+pytest tests/ -v
 
-# Dentro do container
-docker compose run --rm etl python test_connection.py
+# Testes específicos
+pytest tests/test_schema.py      # Schema do banco
+pytest tests/test_integrity.py   # Integridade de dados
+
+# Com cobertura
+pytest tests/ --cov=app
 ```
+
+**Cobertura:**
+- ✅ Schema: Tabelas, colunas, tipos, índices
+- ✅ Constraints: Foreign keys, unique, not null
+- ✅ Transformações: Tipos de dados, null handling
+- ✅ Cascade delete e integridade referencial
+
+## 📐 Arquitetura
+
+Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para:
+- Fluxo de dados completo (gerador → CSV → PostgreSQL)
+- Decisões de design (por que Docker, por que DROP & CREATE, etc)
+- Monitoramento e debugging
+- Próximas melhorias
+
+**TL;DR:**
+1. Faker gera 1000 users, 5 merchants, 500 devices, 10k transações
+2. Extract: Move para `data/raw/`
+3. Transform: Limpa com pandas, escreve em `data/processed/`
+4. Load: INSERT no PostgreSQL com integridade
+5. Airflow orquestra com retry (2x) e SLA (2h)
+
+## 🧪 Testes
 
 ## 📝 Comandos Úteis
 
@@ -195,17 +232,19 @@ docker compose down -v
 | Componente | Status | Notas |
 |------------|--------|-------|
 | Schema/DDL | ✅ | Tabelas, índices, constraints prontos |
-| Extração | ✅ | `app/etl/extract_data.py` gera e copia os CSVs brutos |
-| Transformações | ✅ | `app/etl/transform_data.py` gera os arquivos processados |
-| Carregamento | ✅ | `users`, `merchants`, `devices` e `transactions` carregando com sucesso |
-| Analytics | ⏳ | `app/analytics/` - WIP |
-| Gerador de dados | ✅ | Faker gerando dados sintéticos |
+| Extração | ✅ | `app/etl/extract_data.py` gera e copia CSVs |
+| Transformações | ✅ | `app/etl/transform_data.py` processa dados |
+| Carregamento | ✅ | `load_data.py` insere no PostgreSQL |
+| Orquestração Airflow | ✅ | DAG `financial_etl` com Docker operators |
+| Gerador de dados | ✅ | Faker com 1000 users, 5 merchants, 500 devices, 10k transactions |
+| Queries & Views | ✅ | Análises em `sql/queries/` e `sql/views/` |
 
 ## 🤝 Próximas Etapas
 
-- [ ] Adicionar queries analíticas e views
-- [ ] Configurar retry/backoff para ETL
-- [ ] Adicionar testes unitários
+- [ ] Persistência de metadata do Airflow em volume
+- [ ] Healthcheck para o serviço Airflow
+- [ ] Testes unitários com pytest
+- [ ] Alertas e SLAs no Airflow
 - [ ] Documentação de arquitetura
 
 ## 📈 Analytics — Queries e Views

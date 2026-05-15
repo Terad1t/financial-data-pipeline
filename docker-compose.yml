@@ -6,16 +6,18 @@ services:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: admin
       POSTGRES_DB: financial_db
+      POSTGRES_INITDB_ARGS: "-c max_connections=200"
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d financial_db"]
+      test: ["CMD-SHELL", "pg_isready -U admin"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
 
   pgadmin:
     image: dpage/pgadmin4
@@ -48,23 +50,39 @@ services:
       postgres:
         condition: service_healthy
     # entrypoint will run ETL automatically on start
+    profiles:
+      - manual  # Rodar com: docker compose --profile manual up etl
 
   airflow:
     image: apache/airflow:2.7.1
+    container_name: financial_airflow
     environment:
       AIRFLOW__CORE__EXECUTOR: SequentialExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://admin:admin@postgres:5432/airflow_db
+      AIRFLOW__CORE__MAX_ACTIVE_RUNS: 1
+      AIRFLOW__CORE__PARALLELISM: 4
       _PIP_ADDITIONAL_REQUIREMENTS: "apache-airflow-providers-docker psycopg2-binary"
     volumes:
+      - airflow_home:/opt/airflow
       - ./app/etl/dags:/opt/airflow/dags
       - ./:/opt/airflow/project
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "8080:8080"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     command: bash -c "airflow db init && airflow users create -u admin -p admin -f Admin -l User -r Admin -e admin@admin.com || true && airflow webserver --port 8080 & airflow scheduler"
 
 volumes:
   postgres_data:
+  financial_pipeline_data:
+  airflow_home:
